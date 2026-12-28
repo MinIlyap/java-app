@@ -34,9 +34,35 @@ jobs:
           java-version: '17'
           cache: maven
 
-      - name: Run unit tests with Maven
+      - name: Run unit tests with JaCoCo
         if: ${{ inputs.check == 'unit-tests' }}
-        run: mvn --batch-mode --no-transfer-progress '-Dtest=*UnitTest' test
+        run: mvn --batch-mode --no-transfer-progress -Pcoverage '-Dtest=*UnitTest' clean test jacoco:report
+
+      - name: Summarize line coverage
+        if: ${{ inputs.check == 'unit-tests' }}
+        shell: python
+        run: |
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          report = ElementTree.parse('target/site/jacoco/jacoco.xml')
+          lines = report.find("counter[@type='LINE']")
+          covered = int(lines.attrib['covered'])
+          total = covered + int(lines.attrib['missed'])
+          percentage = 100 * covered / total
+          summary = f'### JaCoCo unit-test coverage\n\n**{percentage:.1f}%** line coverage ({covered}/{total} lines).\n'
+          with Path(os.environ['GITHUB_STEP_SUMMARY']).open('a', encoding='utf-8') as file:
+              file.write(summary)
+
+      - name: Upload JaCoCo report
+        if: ${{ inputs.check == 'unit-tests' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Check Java style with Maven
         if: ${{ inputs.check == 'checkstyle' }}
