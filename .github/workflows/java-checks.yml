@@ -1,0 +1,62 @@
+name: Java checks
+
+on:
+  workflow_call:
+    inputs:
+      check:
+        description: Java check to run (unit-tests or checkstyle)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Maven
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate check input
+        if: ${{ inputs.check != 'unit-tests' && inputs.check != 'checkstyle' }}
+        run: |
+          echo 'Expected check to be unit-tests or checkstyle.'
+          exit 1
+
+      - name: Check out source code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Run unit tests with Maven
+        if: ${{ inputs.check == 'unit-tests' }}
+        run: mvn --batch-mode --no-transfer-progress '-Dtest=*UnitTest' test
+
+      - name: Check Java style with Maven
+        if: ${{ inputs.check == 'checkstyle' }}
+        run: mvn --batch-mode --no-transfer-progress checkstyle:check
+
+      - name: Annotate Checkstyle violations
+        if: ${{ !cancelled() && inputs.check == 'checkstyle' && hashFiles('target/checkstyle-result.xml') != '' }}
+        shell: python
+        run: |
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          def escape(text):
+              return text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+
+          report = ElementTree.parse('target/checkstyle-result.xml')
+          for source in report.findall('file'):
+              path = Path(source.attrib['name']).resolve().relative_to(Path.cwd()).as_posix()
+              file = escape(path).replace(',', '%2C').replace(':', '%3A')
+              for violation in source.findall('error'):
+                  line = max(1, int(violation.get('line', '1')))
+                  message = escape(violation.attrib['message'])
+                  print(f'::error file={file},line={line},title=Checkstyle::{message}')
