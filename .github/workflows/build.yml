@@ -103,6 +103,47 @@ jobs:
 
           echo "Simulated deploy to $DEPLOY_ENVIRONMENT using $jar"
 
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: ${{ needs.build.outputs.deploy_environments == '["prod"]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out Git history and tags
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Generate release notes from commits
+        shell: bash
+        run: |
+          range="$GITHUB_SHA"
+          if previous_tag=$(git describe --tags --match 'v*' --exclude "$GITHUB_REF_NAME" --abbrev=0 "$GITHUB_SHA" 2>/dev/null); then
+            range="$previous_tag..$GITHUB_SHA"
+          fi
+
+          commits=$(git log --format='- `%h` %s' "$range" --)
+          if [ -z "$commits" ]; then
+            commits='No new commits.'
+          fi
+          printf '## Commits\n\n%s\n' "$commits" > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Publish release for the pushed tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists."
+            exit 0
+          fi
+
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/release-notes.md"
+
   notify:
     name: Notify Discord about build
     needs: build
