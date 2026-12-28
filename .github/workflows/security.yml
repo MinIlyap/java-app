@@ -1,0 +1,64 @@
+name: Security scans
+
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '16 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep SAST
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Scan Java source code
+        run: |
+          mkdir -p security-reports
+          pipx run --spec semgrep==1.188.0 semgrep scan \
+            --config p/java --metrics=off --error \
+            --json-output security-reports/semgrep.json src
+
+      - name: Upload Semgrep report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: semgrep-report
+          path: security-reports/semgrep.json
+          if-no-files-found: error
+          retention-days: 7
+
+  gitleaks:
+    name: Gitleaks secret detection
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out full Git history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan Git history for secrets
+        run: |
+          mkdir -p security-reports
+          docker run --rm --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo \
+            --volume "$GITHUB_WORKSPACE/security-reports:/reports" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 git --log-opts=--all \
+            --redact=100 --report-format json --report-path /reports/gitleaks.json .
+
+      - name: Upload Gitleaks report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: gitleaks-report
+          path: security-reports/gitleaks.json
+          if-no-files-found: error
+          retention-days: 7
