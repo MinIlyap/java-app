@@ -13,7 +13,7 @@ import static org.mockito.Mockito.when;
 
 class LaptopServiceUnitTest {
 
-    @Test
+	@Test
     void throwsNotFoundWhenLaptopDoesNotExist() {
         LaptopRepository repository = mock(LaptopRepository.class);
         when(repository.findById(42L)).thenReturn(Optional.empty());
