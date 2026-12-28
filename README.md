@@ -29,3 +29,7 @@ $ mvn spring-boot:run
 ## Configuration
 
 Set `DB_URL` (the PostgreSQL JDBC URL), `DB_USER`, and `DB_PASSWORD` in your environment before starting the application or running its integration test.
+
+## Documentation
+
+[ShopAPI documentation on GitHub Pages](https://minilyap.github.io/java-app/)
