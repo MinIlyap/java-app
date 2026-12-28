@@ -1,0 +1,35 @@
+name: Build Java application
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source code
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Build Spring Boot JAR
+        run: mvn --batch-mode --no-transfer-progress -DskipTests clean package
+
+      - name: Upload JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: shopapi-${{ github.sha }}
+          path: target/*.jar
+          if-no-files-found: error
+          retention-days: 7
