@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -27,9 +27,38 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress -DskipTests clean package
 
       - name: Upload JAR
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: shopapi-${{ github.sha }}
           path: target/*.jar
           if-no-files-found: error
           retention-days: 7
+
+  deploy:
+    name: Simulate deploy to ${{ matrix.environment }}
+    needs: build
+    runs-on: ubuntu-latest
+    environment: ${{ matrix.environment }}
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [dev, test, prod]
+    steps:
+      - name: Download JAR from build
+        uses: actions/download-artifact@v8
+        with:
+          name: shopapi-${{ github.sha }}
+          path: artifact
+
+      - name: Simulate deployment
+        env:
+          DEPLOY_ENVIRONMENT: ${{ matrix.environment }}
+        shell: bash
+        run: |
+          jar=$(find artifact -type f -name '*.jar' -print -quit)
+          if [ ! -s "$jar" ]; then
+            echo 'No non-empty JAR found in artifact/'
+            exit 1
+          fi
+
+          echo "Simulated deploy to $DEPLOY_ENVIRONMENT using $jar"
